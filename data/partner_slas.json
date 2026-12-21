@@ -1,0 +1,31 @@
+{
+  "partner": "Stratos Systems",
+  "engagement": "Northstar Retail EDW to BigQuery (Synthetic)",
+  "reporting_period": "2026-Q4",
+  "slas": [
+    {
+      "metric": "Weekly Schema Conversion Velocity",
+      "target": "12 tables/week",
+      "actual": "10 tables/week",
+      "status": "Amber"
+    },
+    {
+      "metric": "High-Severity Defect Resolution Time",
+      "target": "<= 48 hours",
+      "actual": "62 hours",
+      "status": "Red"
+    },
+    {
+      "metric": "Data Reconciliation Accuracy",
+      "target": ">= 99.9%",
+      "actual": "99.2%",
+      "status": "Amber"
+    },
+    {
+      "metric": "Weekly SteerCo Pack On-Time Delivery",
+      "target": "100%",
+      "actual": "100%",
+      "status": "Green"
+    }
+  ]
+}

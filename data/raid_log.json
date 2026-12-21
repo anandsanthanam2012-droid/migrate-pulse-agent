@@ -1,0 +1,46 @@
+[
+  {
+    "id": "RAID-101",
+    "type": "Issue",
+    "wave_id": "W2",
+    "severity": "High",
+    "owner": "Stratos Systems",
+    "summary": "Inventory delta reconciliation shows 0.8% row mismatch on legacy warehouse partition tables.",
+    "due_date": "2026-12-18",
+    "status": "Overdue",
+    "mitigation": "Partner ETL team re-running CDC watermark audit and patching null-date handling."
+  },
+  {
+    "id": "RAID-102",
+    "type": "Risk",
+    "wave_id": "W2",
+    "severity": "Medium",
+    "owner": "Northstar Retail",
+    "summary": "UAT business testers have peak holiday freeze availability constraints in late December.",
+    "due_date": "2027-01-08",
+    "status": "Open",
+    "mitigation": "Pre-book 2-hour daily UAT triage windows starting Jan 4 with backup regional leads."
+  },
+  {
+    "id": "RAID-103",
+    "type": "Dependency",
+    "wave_id": "W3",
+    "severity": "High",
+    "owner": "Northstar Retail Security",
+    "summary": "IAM policy approval for synthetic tokenized loyalty test dataset pending review.",
+    "due_date": "2027-01-20",
+    "status": "Open",
+    "mitigation": "Schedule fast-track architecture review board slot for Jan 12."
+  },
+  {
+    "id": "RAID-104",
+    "type": "Assumption",
+    "wave_id": "W2",
+    "severity": "Low",
+    "owner": "Stratos Systems",
+    "summary": "Network interconnect bandwidth remains at 10 Gbps during backfill window.",
+    "due_date": "2027-01-10",
+    "status": "Validated",
+    "mitigation": "Monitor throughput dashboards during nightly sync."
+  }
+]
