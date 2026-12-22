@@ -1,6 +1,6 @@
 # MigratePulse — Synthetic GCP Data Migration Delivery Agent
 
-> **Synthetic / Toy Project:** All client names (*Northstar Retail*), SI partner names (*Stratos Systems*), wave metrics, RAID logs, and SLAs are 100% invented for educational and assessment purposes. No real customer, internal, or credential data is included.
+> **Synthetic Project:** All client names (*Northstar Retail*), SI partner names (*Stratos Systems*), wave metrics, RAID logs, and SLAs are 100% invented for educational and assessment purposes. No real customer, internal, or credential data is included.
 
 ## Problem Statement
 Large partner-driven data migrations to GCP (e.g., legacy on-prem EDW → BigQuery) often stall when wave readiness checks, RAID logs, and partner SLAs live in disconnected spreadsheets. **MigratePulse** is a multi-agent Delivery Executive copilot built with Google's **Agent Development Kit (ADK)** that synthesizes migration readiness, flags overdue partner blockers, tracks executive preferences, and drafts Steering Committee briefs.
