@@ -18,6 +18,14 @@ flowchart TD
     Comms --> T3["get_wave_status / get_raid_log / get_partner_slas"]
     Coord --> Mem["DeliveryMemory (JSON store)"]
 ```
+## Multi-Agent Pattern – Agent Architectures
+
+| Pattern | Role in MigratePulse | Why It Fits | 
+| ----- | ----- | ----- | 
+| **LLM-as-a-Manager (Implemented)** | `migrate_pulse_orchestrator` delegates to `raid_analyst_agent`, `wave_readiness_agent`, and `exec_brief_agent` | Executive queries are unpredictable (e.g., ad-hoc risk triage vs. Go/No-Go checks), so dynamic routing avoids forcing one rigid pipeline. | 
+| **Parallel Workflow (Planned)** | Run RAID scan, SLA check, and wave readiness checks concurrently | Each data source (`raid_log.json`, `partner_slas.json`, `waves.json`) is independent—running them in parallel cuts latency before briefing synthesis. | 
+| **Sequential Workflow (Planned)** | *Analyze Risks → Check Exit Criteria → Draft SteerCo Brief* | Formal weekly SteerCo preparation follows a strict assembly-line order where each step depends on the previous step's output. | 
+| **Loop Workflow (Planned)** | *Draft Exec Brief → Critique (RAG, ≤5 bullets, partner blockers first) → Refine* | Ensures executive comms meet strict brevity and formatting standards before reaching the Steering Committee. | 
 
 ## Quick Start
 
