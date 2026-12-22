@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -76,7 +76,7 @@ class DeliveryMemory:
         with _FILE_LOCK:
             state = self._read_unlocked()
             entry = {
-                "timestamp": datetime.now(timezone.utc).isoformat(),
+                "timestamp": datetime.now(UTC).isoformat(),
                 "wave_id": wave_id.upper(),
                 "recommendation": recommendation,
                 "rationale": rationale,
@@ -90,7 +90,7 @@ class DeliveryMemory:
             state = self._read_unlocked()
             item = {
                 "id": f"ACT-{len(state.get('action_items', [])) + 1:03d}",
-                "created_at": datetime.now(timezone.utc).isoformat(),
+                "created_at": datetime.now(UTC).isoformat(),
                 "owner": owner,
                 "description": description,
                 "due_date": due_date,

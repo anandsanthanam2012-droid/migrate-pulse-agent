@@ -8,7 +8,8 @@ import json
 import logging
 import time
 import uuid
-from typing import Any, Callable
+from collections.abc import Callable
+from typing import Any
 
 logger = logging.getLogger("migrate_pulse")
 if not logger.handlers:

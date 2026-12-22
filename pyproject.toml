@@ -32,3 +32,8 @@ testpaths = ["tests"]
 markers = [
     "integration: runs prompts through the real ADK agent (requires GOOGLE_API_KEY)",
 ]
+
+[tool.ruff.lint]
+ignore = ["N999", "BLE001"]
+
+[tool.ruff.format]
