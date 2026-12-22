@@ -1,4 +1,4 @@
-"""Typed tools for RAID log analysis, partner SLAs, and action item logging."""
+"""Typed, Pydantic-validated tools for RAID logs, partner SLAs, and delivery memory."""
 
 from __future__ import annotations
 
@@ -6,8 +6,11 @@ import json
 from pathlib import Path
 from typing import Any
 
+from pydantic import ValidationError
+
 from memory.delivery_memory import DeliveryMemory
 from observability.tracing import trace_tool
+from tools.schemas import ActionItemInput, GateDecisionInput, RaidFilterInput
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -30,13 +33,23 @@ def get_raid_log(
         severity: Optional severity filter ('High', 'Medium', 'Low').
         owner_contains: Optional case-insensitive owner filter (e.g., 'Stratos').
     """
+    try:
+        params = RaidFilterInput(
+            wave_id=wave_id,
+            severity=severity.capitalize() if severity else None,  # type: ignore[arg-type]
+            owner_contains=owner_contains,
+        )
+    except ValidationError as exc:
+        return {"status": "error", "error": f"Invalid filter: {exc.errors()[0]['msg']}"}
+
     items: list[dict[str, Any]] = _load_json("raid_log.json")
-    if wave_id:
-        items = [i for i in items if i["wave_id"].upper() == wave_id.strip().upper()]
-    if severity:
-        items = [i for i in items if i["severity"].lower() == severity.strip().lower()]
-    if owner_contains:
-        items = [i for i in items if owner_contains.strip().lower() in i["owner"].lower()]
+    if params.wave_id:
+        items = [i for i in items if i["wave_id"].upper() == params.wave_id]
+    if params.severity:
+        items = [i for i in items if i["severity"].lower() == params.severity.lower()]
+    if params.owner_contains:
+        needle = params.owner_contains.strip().lower()
+        items = [i for i in items if needle in i["owner"].lower()]
 
     return {"status": "ok", "count": len(items), "items": items}
 
@@ -49,29 +62,58 @@ def get_partner_slas() -> dict[str, Any]:
 
 @trace_tool("log_action_item")
 def log_action_item(owner: str, description: str, due_date: str) -> dict[str, Any]:
-    """Persist a follow-up action item in delivery memory.
+    """Persist a validated follow-up action item in delivery memory.
 
     Args:
         owner: Person or team responsible for the action.
         description: Concise description of the follow-up.
         due_date: Target completion date in YYYY-MM-DD format.
     """
-    if not owner.strip() or not description.strip():
-        return {"status": "error", "error": "owner and description are required."}
+    try:
+        payload = ActionItemInput(owner=owner, description=description, due_date=due_date)  # type: ignore[arg-type]
+    except ValidationError as exc:
+        return {"status": "error", "error": f"Invalid action item: {exc.errors()[0]['msg']}"}
+
     mem = DeliveryMemory()
-    item = mem.add_action_item(owner.strip(), description.strip(), due_date.strip())
+    item = mem.add_action_item(payload.owner, payload.description, payload.due_date.isoformat())
     return {"status": "ok", "action_item": item}
 
 
 @trace_tool("record_gate_decision")
 def record_gate_decision(wave_id: str, recommendation: str, rationale: str) -> dict[str, Any]:
-    """Save a Go / Conditional Go / No-Go recommendation to delivery memory."""
-    allowed = {"Go", "Conditional Go", "No-Go"}
-    if recommendation not in allowed:
-        return {
-            "status": "error",
-            "error": f"recommendation must be one of {sorted(allowed)}.",
-        }
+    """Save a validated Go / Conditional Go / No-Go recommendation to delivery memory."""
+    try:
+        payload = GateDecisionInput(
+            wave_id=wave_id,
+            recommendation=recommendation,  # type: ignore[arg-type]
+            rationale=rationale,
+        )
+    except ValidationError as exc:
+        return {"status": "error", "error": f"Invalid gate decision: {exc.errors()[0]['msg']}"}
+
     mem = DeliveryMemory()
-    entry = mem.record_decision(wave_id, recommendation, rationale)
+    entry = mem.record_decision(payload.wave_id, payload.recommendation, payload.rationale)
     return {"status": "ok", "decision": entry}
+
+
+@trace_tool("get_executive_preferences")
+def get_executive_preferences() -> dict[str, Any]:
+    """Read current executive formatting and escalation preferences from memory."""
+    return {"status": "ok", "preferences": DeliveryMemory().get_preferences()}
+
+
+@trace_tool("update_executive_preference")
+def update_executive_preference(key: str, value: str) -> dict[str, Any]:
+    """Update a single executive preference in persistent delivery memory."""
+    if not key.strip():
+        return {"status": "error", "error": "Preference key must not be blank."}
+    updated = DeliveryMemory().set_preference(key.strip(), value.strip())
+    return {"status": "ok", "preferences": updated}
+
+
+@trace_tool("recall_recent_decisions")
+def recall_recent_decisions(limit: int = 5) -> dict[str, Any]:
+    """Retrieve the most recent Go/No-Go gate decisions from delivery memory."""
+    safe_limit = max(1, min(limit, 20))
+    decisions = DeliveryMemory().list_recent_decisions(limit=safe_limit)
+    return {"status": "ok", "count": len(decisions), "decisions": decisions}

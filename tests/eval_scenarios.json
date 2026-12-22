@@ -16,8 +16,8 @@
   {
     "id": "eval_03_steerco_brief",
     "prompt": "Draft a 5-bullet Steering Committee update for Wave 2 highlighting partner blockers first.",
-    "expected_sub_agent": "exec_brief_agent",
-    "expected_tools": ["get_wave_status", "get_raid_log", "get_partner_slas"],
+    "expected_sub_agent": "steerco_brief_pipeline",
+    "expected_tools": ["get_raid_log", "get_partner_slas", "get_wave_status", "check_exit_criteria"],
     "expected_keywords": ["Amber", "RAID-101", "2027-01-29"]
   }
 ]

@@ -1,9 +1,15 @@
-"""Unit tests for MigratePulse tools and delivery memory."""
+"""Unit tests for MigratePulse tools, Pydantic validation, tracing, and memory."""
 
 from pathlib import Path
 
 from memory.delivery_memory import DeliveryMemory
-from tools.raid_tools import get_partner_slas, get_raid_log
+from observability.tracing import get_trace_id, set_trace_id
+from tools.raid_tools import (
+    get_partner_slas,
+    get_raid_log,
+    log_action_item,
+    record_gate_decision,
+)
 from tools.wave_tools import (
     calculate_schedule_variance,
     check_exit_criteria,
@@ -36,17 +42,38 @@ def test_calculate_schedule_variance():
     assert w2["is_delayed"] is True
 
 
-def test_get_raid_log_filters():
+def test_get_raid_log_filters_and_validation():
     high_partner = get_raid_log(wave_id="W2", severity="High", owner_contains="Stratos")
     assert high_partner["status"] == "ok"
     assert high_partner["count"] == 1
     assert high_partner["items"][0]["id"] == "RAID-101"
+
+    invalid = get_raid_log(severity="Urgent")
+    assert invalid["status"] == "error"
+    assert "Invalid filter" in invalid["error"]
+
+
+def test_log_action_item_rejects_bad_date():
+    resp = log_action_item("Stratos Systems", "Close RAID-101", "not-a-date")
+    assert resp["status"] == "error"
+    assert "Invalid action item" in resp["error"]
+
+
+def test_record_gate_decision_rejects_unknown_wave():
+    resp = record_gate_decision("W99", "Go", "Should fail validation.")
+    assert resp["status"] == "error"
+    assert "Invalid gate decision" in resp["error"]
 
 
 def test_get_partner_slas():
     slas = get_partner_slas()
     assert slas["status"] == "ok"
     assert len(slas["data"]["slas"]) == 4
+
+
+def test_trace_id_propagation():
+    set_trace_id("abc123trace")
+    assert get_trace_id() == "abc123trace"
 
 
 def test_delivery_memory_persistence(tmp_path: Path):

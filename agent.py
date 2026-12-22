@@ -4,14 +4,21 @@ from __future__ import annotations
 
 import os
 
-from google.adk.agents import Agent
+from google.adk.agents import Agent, SequentialAgent
 
-from memory.delivery_memory import DeliveryMemory
+from observability.tracing import (
+    after_agent_callback,
+    after_model_callback,
+    before_agent_callback,
+)
 from tools.raid_tools import (
+    get_executive_preferences,
     get_partner_slas,
     get_raid_log,
     log_action_item,
+    recall_recent_decisions,
     record_gate_decision,
+    update_executive_preference,
 )
 from tools.wave_tools import (
     calculate_schedule_variance,
@@ -31,6 +38,9 @@ raid_analyst_agent = Agent(
         "Highlight overdue and High-severity partner-owned blockers first."
     ),
     tools=[get_raid_log, get_partner_slas, log_action_item],
+    before_agent_callback=before_agent_callback,
+    after_agent_callback=after_agent_callback,
+    after_model_callback=after_model_callback,
 )
 
 wave_readiness_agent = Agent(
@@ -48,22 +58,57 @@ wave_readiness_agent = Agent(
         check_exit_criteria,
         calculate_schedule_variance,
         record_gate_decision,
+        recall_recent_decisions,
     ],
+    before_agent_callback=before_agent_callback,
+    after_agent_callback=after_agent_callback,
+    after_model_callback=after_model_callback,
 )
 
-exec_brief_agent = Agent(
-    name="exec_brief_agent",
+# SequentialAgent assembly-line pipeline for formal Steering Committee briefs
+_risk_scan_step = Agent(
+    name="steerco_risk_scan_step",
     model=MODEL,
-    description="Drafts crisp Steering Committee briefs using RAG format and action items.",
+    description="Step 1: Scan RAID log and partner SLAs for executive review.",
     instruction=(
-        "You are the Executive Communications Specialist for a Delivery Executive. "
-        "Produce concise, scannable Steering Committee updates (max 5 bullets) using "
-        "RAG status, partner-owned blockers first, cutover impact, and clear next actions."
+        "Call get_raid_log and get_partner_slas for the requested wave. "
+        "Output a concise bullet summary of partner-owned blockers and Red/Amber SLAs."
     ),
-    tools=[get_wave_status, get_raid_log, get_partner_slas],
+    tools=[get_raid_log, get_partner_slas],
+    output_key="risk_summary",
 )
 
-_prefs = DeliveryMemory().get_preferences()
+_readiness_check_step = Agent(
+    name="steerco_readiness_check_step",
+    model=MODEL,
+    description="Step 2: Evaluate wave status, exit criteria, and cutover variance.",
+    instruction=(
+        "Call get_wave_status, check_exit_criteria, and calculate_schedule_variance "
+        "for the requested wave. Output the RAG status, variance days, and Go/No-Go recommendation."
+    ),
+    tools=[get_wave_status, check_exit_criteria, calculate_schedule_variance],
+    output_key="readiness_summary",
+)
+
+_brief_synthesis_step = Agent(
+    name="steerco_brief_synthesis_step",
+    model=MODEL,
+    description="Step 3: Synthesize upstream findings into a 5-bullet Steering Committee brief.",
+    instruction=(
+        "Using the risk summary ({risk_summary}) and readiness summary ({readiness_summary}), "
+        "draft a concise Steering Committee update (max 5 bullets) in RAG format with "
+        "partner-owned blockers first, cutover impact, and clear next actions."
+    ),
+)
+
+steerco_brief_pipeline = SequentialAgent(
+    name="steerco_brief_pipeline",
+    description=(
+        "End-to-end Sequential workflow that scans RAID/SLAs, evaluates wave readiness, "
+        "and synthesizes a 5-bullet Steering Committee brief."
+    ),
+    sub_agents=[_risk_scan_step, _readiness_check_step, _brief_synthesis_step],
+)
 
 root_agent = Agent(
     name="migrate_pulse_orchestrator",
@@ -72,11 +117,21 @@ root_agent = Agent(
     instruction=(
         "You are MigratePulse, an executive delivery management assistant for a strictly "
         "synthetic partner-driven data migration to GCP (Northstar Retail / Stratos Systems). "
-        f"Active preferences: {_prefs}. "
+        "Call get_executive_preferences when formatting briefs and recall_recent_decisions "
+        "when referencing prior gate calls. Update preferences using update_executive_preference "
+        "when the user requests a lasting style change. "
         "Delegate risk/blocker/SLA questions to raid_analyst_agent, "
         "wave status/Go-No-Go questions to wave_readiness_agent, "
-        "and executive summary/SteerCo brief requests to exec_brief_agent. "
+        "and formal executive summary/SteerCo brief requests to steerco_brief_pipeline. "
         "Never invent wave metrics; rely strictly on tool outputs."
     ),
-    sub_agents=[raid_analyst_agent, wave_readiness_agent, exec_brief_agent],
+    tools=[
+        get_executive_preferences,
+        update_executive_preference,
+        recall_recent_decisions,
+    ],
+    sub_agents=[raid_analyst_agent, wave_readiness_agent, steerco_brief_pipeline],
+    before_agent_callback=before_agent_callback,
+    after_agent_callback=after_agent_callback,
+    after_model_callback=after_model_callback,
 )

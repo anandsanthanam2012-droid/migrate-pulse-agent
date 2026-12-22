@@ -1,7 +1,8 @@
-"""Structured JSON logging and tracing decorator for MigratePulse tools."""
+"""Structured JSON logging, trace_id propagation, and ADK lifecycle callbacks."""
 
 from __future__ import annotations
 
+import contextvars
 import functools
 import json
 import logging
@@ -16,11 +17,41 @@ if not logger.handlers:
     logger.addHandler(handler)
     logger.setLevel(logging.INFO)
 
+_trace_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("trace_id", default="")
+_agent_timers: dict[str, float] = {}
+
+
+def get_trace_id() -> str:
+    """Return active trace_id or generate a new one for the current execution context."""
+    tid = _trace_id_var.get()
+    if not tid:
+        tid = uuid.uuid4().hex[:16]
+        _trace_id_var.set(tid)
+    return tid
+
+
+def set_trace_id(trace_id: str) -> None:
+    _trace_id_var.set(trace_id)
+
+
+def _summarize_kwargs(kwargs: dict[str, Any]) -> dict[str, str]:
+    """Redact raw argument values and log types/lengths only for safer tracing."""
+    summary: dict[str, str] = {}
+    for key, val in kwargs.items():
+        if val is None:
+            summary[key] = "None"
+        elif isinstance(val, str):
+            summary[key] = f"str(len={len(val)})"
+        else:
+            summary[key] = type(val).__name__
+    return summary
+
 
 def emit_event(event_type: str, **fields: Any) -> None:
     """Emit a structured JSON log event suitable for Cloud Logging or local inspection."""
     payload = {
         "event_type": event_type,
+        "trace_id": get_trace_id(),
         "timestamp_ms": int(time.time() * 1000),
         **fields,
     }
@@ -28,18 +59,25 @@ def emit_event(event_type: str, **fields: Any) -> None:
 
 
 def trace_tool(tool_name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Decorator that logs tool invocation latency, status, and errors."""
+    """Decorator that logs tool invocation latency, status, and errors with trace_id."""
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(func)
         def wrapper(*args: Any, **kwargs: Any) -> Any:
             span_id = uuid.uuid4().hex[:12]
             start = time.perf_counter()
-            emit_event("tool_start", span_id=span_id, tool=tool_name, kwargs=kwargs)
+            emit_event(
+                "tool_start",
+                span_id=span_id,
+                tool=tool_name,
+                arg_summary=_summarize_kwargs(kwargs),
+            )
             try:
                 result = func(*args, **kwargs)
                 duration_ms = round((time.perf_counter() - start) * 1000, 2)
-                status = "error" if isinstance(result, dict) and result.get("status") == "error" else "ok"
+                status = (
+                    "error" if isinstance(result, dict) and result.get("status") == "error" else "ok"
+                )
                 emit_event(
                     "tool_end",
                     span_id=span_id,
@@ -62,3 +100,30 @@ def trace_tool(tool_name: str) -> Callable[[Callable[..., Any]], Callable[..., A
         return wrapper
 
     return decorator
+
+
+def before_agent_callback(callback_context: Any) -> None:
+    """ADK callback executed before an agent begins handling a turn."""
+    agent_name = getattr(callback_context, "agent_name", "unknown_agent")
+    set_trace_id(uuid.uuid4().hex[:16])
+    _agent_timers[agent_name] = time.perf_counter()
+    emit_event("agent_start", agent=agent_name)
+
+
+def after_agent_callback(callback_context: Any) -> None:
+    """ADK callback executed after an agent finishes handling a turn."""
+    agent_name = getattr(callback_context, "agent_name", "unknown_agent")
+    start = _agent_timers.pop(agent_name, None)
+    duration_ms = round((time.perf_counter() - start) * 1000, 2) if start else None
+    emit_event("agent_end", agent=agent_name, duration_ms=duration_ms)
+
+
+def after_model_callback(callback_context: Any, llm_response: Any) -> None:
+    """ADK callback recording LLM response completion metadata."""
+    agent_name = getattr(callback_context, "agent_name", "unknown_agent")
+    usage = getattr(llm_response, "usage_metadata", None)
+    emit_event(
+        "model_response",
+        agent=agent_name,
+        has_usage=usage is not None,
+    )
