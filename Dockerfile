@@ -8,10 +8,9 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 RUN useradd --create-home --shell /bin/bash appuser
 
-COPY pyproject.toml ./
+COPY --chown=appuser:appuser . .
 RUN pip install --no-cache-dir .
 
-COPY --chown=appuser:appuser . .
 USER appuser
 
 EXPOSE 8080
