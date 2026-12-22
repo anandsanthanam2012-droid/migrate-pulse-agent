@@ -3,7 +3,8 @@ FROM python:3.11-slim
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    MEMORY_PATH=/tmp/migrate_pulse_memory.json
 
 RUN useradd --create-home --shell /bin/bash appuser
 

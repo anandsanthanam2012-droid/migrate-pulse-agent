@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "migrate-pulse-agent"
-version = "0.1.0"
+version = "0.2.0"
 description = "Synthetic ADK delivery management agent for partner-driven GCP data migrations."
 requires-python = ">=3.11"
 dependencies = [
@@ -18,6 +18,10 @@ dev = [
     "ruff>=0.6.0",
 ]
 
+[tool.setuptools]
+py-modules = ["agent"]
+packages = ["tools", "memory", "observability"]
+
 [tool.ruff]
 line-length = 100
 target-version = "py311"
@@ -25,3 +29,6 @@ target-version = "py311"
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+markers = [
+    "integration: runs prompts through the real ADK agent (requires GOOGLE_API_KEY)",
+]

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,6 +14,7 @@ from observability.tracing import trace_tool
 from tools.schemas import ActionItemInput, GateDecisionInput, RaidFilterInput
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+NON_OVERDUE_STATUSES = {"closed", "validated"}
 
 
 def _load_json(filename: str) -> Any:
@@ -20,18 +22,26 @@ def _load_json(filename: str) -> Any:
         return json.load(f)
 
 
+def _compute_is_overdue(item: dict[str, Any], as_of: date) -> bool:
+    due = date.fromisoformat(item["due_date"])
+    status = str(item.get("status", "")).strip().lower()
+    return due < as_of and status not in NON_OVERDUE_STATUSES
+
+
 @trace_tool("get_raid_log")
 def get_raid_log(
     wave_id: str | None = None,
     severity: str | None = None,
     owner_contains: str | None = None,
+    as_of_date: str | None = None,
 ) -> dict[str, Any]:
-    """Filter synthetic RAID items by wave, severity, or owner substring.
+    """Filter synthetic RAID items and compute is_overdue dynamically.
 
     Args:
         wave_id: Optional wave filter (e.g., 'W2').
         severity: Optional severity filter ('High', 'Medium', 'Low').
         owner_contains: Optional case-insensitive owner filter (e.g., 'Stratos').
+        as_of_date: Optional YYYY-MM-DD reference date for overdue calculation (defaults to today).
     """
     try:
         params = RaidFilterInput(
@@ -42,6 +52,11 @@ def get_raid_log(
     except ValidationError as exc:
         return {"status": "error", "error": f"Invalid filter: {exc.errors()[0]['msg']}"}
 
+    try:
+        as_of = date.fromisoformat(as_of_date) if as_of_date else date.today()
+    except ValueError:
+        return {"status": "error", "error": "Invalid as_of_date. Expected YYYY-MM-DD format."}
+
     items: list[dict[str, Any]] = _load_json("raid_log.json")
     if params.wave_id:
         items = [i for i in items if i["wave_id"].upper() == params.wave_id]
@@ -51,7 +66,8 @@ def get_raid_log(
         needle = params.owner_contains.strip().lower()
         items = [i for i in items if needle in i["owner"].lower()]
 
-    return {"status": "ok", "count": len(items), "items": items}
+    enriched = [{**item, "is_overdue": _compute_is_overdue(item, as_of)} for item in items]
+    return {"status": "ok", "as_of_date": as_of.isoformat(), "count": len(enriched), "items": enriched}
 
 
 @trace_tool("get_partner_slas")
@@ -113,7 +129,7 @@ def update_executive_preference(key: str, value: str) -> dict[str, Any]:
 
 @trace_tool("recall_recent_decisions")
 def recall_recent_decisions(limit: int = 5) -> dict[str, Any]:
-    """Retrieve the most recent Go/No-Go gate decisions from delivery memory."""
+    """Retrieve the most recent Go/No-Go gate decisions from delivery memory (limit clamped 1..20)."""
     safe_limit = max(1, min(limit, 20))
     decisions = DeliveryMemory().list_recent_decisions(limit=safe_limit)
     return {"status": "ok", "count": len(decisions), "decisions": decisions}

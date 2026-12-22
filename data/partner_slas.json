@@ -19,7 +19,7 @@
       "metric": "Data Reconciliation Accuracy",
       "target": ">= 99.9%",
       "actual": "99.2%",
-      "status": "Amber"
+      "status": "Red"
     },
     {
       "metric": "Weekly SteerCo Pack On-Time Delivery",

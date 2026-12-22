@@ -1,4 +1,4 @@
-"""Structured JSON logging, trace_id propagation, and ADK lifecycle callbacks."""
+"""Structured JSON logging, trace_id propagation, token logging, and ADK callbacks."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ if not logger.handlers:
     logger.setLevel(logging.INFO)
 
 _trace_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("trace_id", default="")
-_agent_timers: dict[str, float] = {}
+_agent_timers: dict[tuple[str, str], float] = {}
 
 
 def get_trace_id() -> str:
@@ -86,7 +86,7 @@ def trace_tool(tool_name: str) -> Callable[[Callable[..., Any]], Callable[..., A
                     duration_ms=duration_ms,
                 )
                 return result
-            except Exception as exc:  # pragma: no cover - defensive logging
+            except Exception as exc:
                 duration_ms = round((time.perf_counter() - start) * 1000, 2)
                 emit_event(
                     "tool_error",
@@ -105,25 +105,29 @@ def trace_tool(tool_name: str) -> Callable[[Callable[..., Any]], Callable[..., A
 def before_agent_callback(callback_context: Any) -> None:
     """ADK callback executed before an agent begins handling a turn."""
     agent_name = getattr(callback_context, "agent_name", "unknown_agent")
-    set_trace_id(uuid.uuid4().hex[:16])
-    _agent_timers[agent_name] = time.perf_counter()
+    tid = uuid.uuid4().hex[:16]
+    set_trace_id(tid)
+    _agent_timers[(agent_name, tid)] = time.perf_counter()
     emit_event("agent_start", agent=agent_name)
 
 
 def after_agent_callback(callback_context: Any) -> None:
     """ADK callback executed after an agent finishes handling a turn."""
     agent_name = getattr(callback_context, "agent_name", "unknown_agent")
-    start = _agent_timers.pop(agent_name, None)
+    tid = get_trace_id()
+    start = _agent_timers.pop((agent_name, tid), None)
     duration_ms = round((time.perf_counter() - start) * 1000, 2) if start else None
     emit_event("agent_end", agent=agent_name, duration_ms=duration_ms)
 
 
 def after_model_callback(callback_context: Any, llm_response: Any) -> None:
-    """ADK callback recording LLM response completion metadata."""
+    """ADK callback recording LLM response completion and token usage metadata."""
     agent_name = getattr(callback_context, "agent_name", "unknown_agent")
     usage = getattr(llm_response, "usage_metadata", None)
     emit_event(
         "model_response",
         agent=agent_name,
-        has_usage=usage is not None,
+        prompt_tokens=getattr(usage, "prompt_token_count", None) if usage else None,
+        candidate_tokens=getattr(usage, "candidates_token_count", None) if usage else None,
+        total_tokens=getattr(usage, "total_token_count", None) if usage else None,
     )

@@ -50,7 +50,7 @@
     "status": "Not Started",
     "rag": "Green",
     "tables_total": 60,
-    "tables_migrated": 10,
+    "tables_migrated": 0,
     "exit_criteria": {
       "schema_conversion_complete": false,
       "data_reconciliation_99_9_pct": false,

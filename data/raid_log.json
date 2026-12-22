@@ -7,7 +7,7 @@
     "owner": "Stratos Systems",
     "summary": "Inventory delta reconciliation shows 0.8% row mismatch on legacy warehouse partition tables.",
     "due_date": "2026-12-18",
-    "status": "Overdue",
+    "status": "Open",
     "mitigation": "Partner ETL team re-running CDC watermark audit and patching null-date handling."
   },
   {
