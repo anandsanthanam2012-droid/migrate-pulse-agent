@@ -8,6 +8,12 @@ from pathlib import Path
 from typing import Any
 
 from observability.tracing import trace_tool
+from tools.schemas import (
+    ErrorOutput,
+    ExitCriteriaOutput,
+    ScheduleVarianceOutput,
+    WaveStatusOutput,
+)
 
 DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
@@ -28,14 +34,10 @@ def get_wave_status(wave_id: str) -> dict[str, Any]:
     for wave in _load_waves():
         if wave["wave_id"].upper() == normalized:
             pct = round((wave["tables_migrated"] / max(wave["tables_total"], 1)) * 100, 1)
-            return {
-                "status": "ok",
-                "wave": {**wave, "completion_pct": pct},
-            }
-    return {
-        "status": "error",
-        "error": f"Unknown wave_id '{wave_id}'. Valid IDs: W1, W2, W3.",
-    }
+            return WaveStatusOutput(wave={**wave, "completion_pct": pct}).model_dump()
+    return ErrorOutput(
+        error=f"Unknown wave_id '{wave_id}'. Valid IDs: W1, W2, W3."
+    ).model_dump()
 
 
 @trace_tool("check_exit_criteria")
@@ -60,13 +62,12 @@ def check_exit_criteria(wave_id: str) -> dict[str, Any]:
     else:
         recommendation = "Conditional Go"
 
-    return {
-        "status": "ok",
-        "wave_id": resp["wave"]["wave_id"],
-        "recommendation": recommendation,
-        "passed_criteria": passed,
-        "missing_criteria": missing,
-    }
+    return ExitCriteriaOutput(
+        wave_id=resp["wave"]["wave_id"],
+        recommendation=recommendation,
+        passed_criteria=passed,
+        missing_criteria=missing,
+    ).model_dump()
 
 
 @trace_tool("calculate_schedule_variance")
@@ -83,11 +84,10 @@ def calculate_schedule_variance(wave_id: str) -> dict[str, Any]:
     planned = date.fromisoformat(resp["wave"]["planned_cutover"])
     forecast = date.fromisoformat(resp["wave"]["forecast_cutover"])
     variance_days = (forecast - planned).days
-    return {
-        "status": "ok",
-        "wave_id": resp["wave"]["wave_id"],
-        "planned_cutover": planned.isoformat(),
-        "forecast_cutover": forecast.isoformat(),
-        "variance_days": variance_days,
-        "is_delayed": variance_days > 0,
-    }
+    return ScheduleVarianceOutput(
+        wave_id=resp["wave"]["wave_id"],
+        planned_cutover=planned.isoformat(),
+        forecast_cutover=forecast.isoformat(),
+        variance_days=variance_days,
+        is_delayed=variance_days > 0,
+    ).model_dump()

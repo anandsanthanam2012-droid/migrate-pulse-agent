@@ -1,4 +1,4 @@
-"""Structured JSON logging, trace_id propagation, token logging, and ADK callbacks."""
+"""Structured JSON logging, trace_id propagation, token logging, and active PII scrubbing."""
 
 from __future__ import annotations
 
@@ -10,6 +10,8 @@ import time
 import uuid
 from collections.abc import Callable
 from typing import Any
+
+from observability.pii import scrub_pii
 
 logger = logging.getLogger("migrate_pulse")
 if not logger.handlers:
@@ -48,19 +50,20 @@ def _summarize_kwargs(kwargs: dict[str, Any]) -> dict[str, str]:
     return summary
 
 
-def emit_event(event_type: str, **fields: Any) -> None:
-    """Emit a structured JSON log event suitable for Cloud Logging or local inspection."""
+def emit_event(event_type: str, **fields: Any) -> dict[str, Any]:
+    """Emit a PII-scrubbed structured JSON log event for Cloud Logging or local inspection."""
     payload = {
         "event_type": event_type,
         "trace_id": get_trace_id(),
         "timestamp_ms": int(time.time() * 1000),
-        **fields,
+        **scrub_pii(fields),
     }
     logger.info(json.dumps(payload, default=str))
+    return payload
 
 
 def trace_tool(tool_name: str) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """Decorator that logs tool invocation latency, status, and errors with trace_id."""
+    """Decorator that logs tool invocation latency, status, and PII-scrubbed errors."""
 
     def decorator(func: Callable[..., Any]) -> Callable[..., Any]:
         @functools.wraps(func)
@@ -76,9 +79,12 @@ def trace_tool(tool_name: str) -> Callable[[Callable[..., Any]], Callable[..., A
             try:
                 result = func(*args, **kwargs)
                 duration_ms = round((time.perf_counter() - start) * 1000, 2)
-                status = (
-                    "error" if isinstance(result, dict) and result.get("status") == "error" else "ok"
-                )
+                if isinstance(result, dict):
+                    status = result.get("status", "ok")
+                elif hasattr(result, "status"):
+                    status = str(result.status)
+                else:
+                    status = "ok"
                 emit_event(
                     "tool_end",
                     span_id=span_id,
@@ -96,7 +102,7 @@ def trace_tool(tool_name: str) -> Callable[[Callable[..., Any]], Callable[..., A
                     duration_ms=duration_ms,
                     error=str(exc),
                 )
-                return {"status": "error", "error": str(exc)}
+                return {"status": "error", "error": str(scrub_pii(str(exc)))}
 
         return wrapper
 

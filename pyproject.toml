@@ -4,27 +4,34 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "migrate-pulse-agent"
-version = "0.2.0"
+version = "0.4.0"
 description = "Synthetic ADK delivery management agent for partner-driven GCP data migrations."
 requires-python = ">=3.11"
 dependencies = [
     "google-adk>=1.0.0",
+    "google-cloud-secret-manager>=2.20.0",
     "pydantic>=2.7.0",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest>=8.0.0",
-    "ruff>=0.6.0",
+    "ruff>=0.8.0",
 ]
 
 [tool.setuptools]
 py-modules = ["agent"]
-packages = ["tools", "memory", "observability"]
+packages = ["tools", "memory", "observability", "orchestration", "infra"]
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+exclude = ["build", "dist", ".venv", "__pycache__"]
+
+[tool.ruff.lint]
+ignore = ["N999", "BLE001"]
+
+[tool.ruff.format]
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

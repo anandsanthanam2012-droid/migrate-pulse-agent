@@ -1,15 +1,18 @@
-"""Pydantic schemas for strict tool input validation."""
+"""Pydantic v2 schemas for strict tool input AND output validation."""
 
 from __future__ import annotations
 
 from datetime import date
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
 SeverityLevel = Literal["High", "Medium", "Low"]
 GateRecommendation = Literal["Go", "Conditional Go", "No-Go"]
 VALID_WAVE_IDS = {"W1", "W2", "W3"}
+
+
+# --- Input Schemas ---
 
 
 class RaidFilterInput(BaseModel):
@@ -51,3 +54,72 @@ class GateDecisionInput(BaseModel):
         if norm not in VALID_WAVE_IDS:
             raise ValueError(f"Unknown wave_id '{v}'. Valid IDs: {sorted(VALID_WAVE_IDS)}.")
         return norm
+
+
+# --- Explicit Output Schemas ---
+
+
+class ErrorOutput(BaseModel):
+    status: Literal["error"] = "error"
+    error: str
+
+
+class ApprovalRequiredOutput(BaseModel):
+    status: Literal["awaiting_human_approval"] = "awaiting_human_approval"
+    message: str
+    approval_request: dict[str, Any]
+
+
+class WaveStatusOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    wave: dict[str, Any]
+
+
+class ExitCriteriaOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    wave_id: str
+    recommendation: GateRecommendation
+    passed_criteria: list[str]
+    missing_criteria: list[str]
+
+
+class ScheduleVarianceOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    wave_id: str
+    planned_cutover: str
+    forecast_cutover: str
+    variance_days: int
+    is_delayed: bool
+
+
+class RaidLogOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    as_of_date: str
+    count: int
+    items: list[dict[str, Any]]
+
+
+class PartnerSlasOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    data: dict[str, Any]
+
+
+class ActionItemOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    action_item: dict[str, Any]
+
+
+class GateDecisionOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    decision: dict[str, Any]
+
+
+class PreferencesOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    preferences: dict[str, Any]
+
+
+class RecentDecisionsOutput(BaseModel):
+    status: Literal["ok"] = "ok"
+    count: int
+    decisions: list[dict[str, Any]]
